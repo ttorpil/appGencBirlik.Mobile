@@ -3,11 +3,6 @@ import messaging from '@react-native-firebase/messaging';
 import { api } from './api';
 import { storageService, storageKeys } from './storageService';
 
-interface RegisterTokenResponse {
-  success: boolean;
-  message: string;
-}
-
 /**
  * Notification Service
  * Manages FCM token registration for anonymous users
@@ -297,7 +292,12 @@ export const notificationService = {
           return false;
         }
       } else {
-        // Android
+        // Android 12 (API 32) ve altında bildirim izni çalışma zamanında
+        // istenmez; uygulama kurulduğunda verilmiş sayılır.
+        if (Number(Platform.Version) < 33) {
+          return true;
+        }
+
         const checkPermission = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
         );

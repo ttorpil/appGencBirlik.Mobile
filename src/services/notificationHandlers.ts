@@ -2,6 +2,8 @@ import { Alert } from 'react-native';
 import messaging, {
   FirebaseMessagingTypes,
 } from '@react-native-firebase/messaging';
+import { navigationRef, runWhenNavigationReady } from '../navigation/navigationRef';
+import { openSitePath } from '../navigation/links';
 
 /**
  * Setup notification handlers for foreground, background, and initial notifications
@@ -34,13 +36,15 @@ const setupForegroundHandler = () => {
       const title = remoteMessage.notification?.title || 'Yeni Bildirim';
       const body = remoteMessage.notification?.body || '';
 
-      // Show alert
-      Alert.alert(title, body, [{ text: 'Tamam', onPress: () => {} }]);
-
-      // Handle custom data
-      if (remoteMessage.data) {
-        console.log('Notification data:', remoteMessage.data);
-        handleNotificationData(remoteMessage.data);
+      // Uygulama açıkken kullanıcıyı zorla yönlendirmek yerine seçenek sun
+      const data = remoteMessage.data;
+      if (notificationTarget(data)) {
+        Alert.alert(title, body, [
+          { text: 'Kapat', style: 'cancel' },
+          { text: 'Aç', onPress: () => data && handleNotificationData(data) },
+        ]);
+      } else {
+        Alert.alert(title, body, [{ text: 'Tamam' }]);
       }
     }
   );
@@ -84,41 +88,46 @@ const setupInitialNotificationHandler = async () => {
   }
 };
 
+type NotificationData = { [key: string]: string | object };
+
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
 /**
- * Handle notification data and navigate accordingly
- * @param data - Notification custom data from backend
+ * Bildirim verisinden uygulama içi hedef yolu çıkarır (site yolu biçiminde).
+ * Desteklenen backend sözleşmesi (ikisinden biri yeterli):
+ *   { url: "/haber/<slug>" | "/duyuru/<slug>" | "https://gencbirlik.org.tr/haber/<slug>" }
+ *   { type: "news"|"haber"|"announcement"|"duyuru", slug: "<slug>" }
+ * Slug'sız type → ilgili liste sekmesi.
  */
-const handleNotificationData = (data: {
-  [key: string]: string;
-}) => {
+export const notificationTarget = (data?: NotificationData): string | undefined => {
+  if (!data) {
+    return undefined;
+  }
+  const url = str(data.url) || str(data.link) || str(data.targetUrl);
+  if (url) {
+    return url;
+  }
+  const type = str(data.type)?.toLowerCase();
+  const slug = str(data.slug);
+  const isAnnouncement = type === 'announcement' || type === 'duyuru';
+  const isNews = type === 'news' || type === 'haber';
+  if (!isAnnouncement && !isNews) {
+    return undefined;
+  }
+  if (slug) {
+    return `/${isAnnouncement ? 'duyuru' : 'haber'}/${slug}`;
+  }
+  return isAnnouncement ? '/duyurular' : '/haberler';
+};
+
+/** Bildirime dokunulduğunda ilgili ekranı açar. */
+const handleNotificationData = (data: NotificationData) => {
   try {
-    console.log('Processing notification data:', data);
-
-    // Example: Check notification type
-    const type = data.type;
-    const id = data.id;
-
-    switch (type) {
-      case 'announcement':
-        console.log('Opening announcement:', id);
-        // TODO: Navigate to announcement detail screen
-        // navigation.navigate('Announcements', { screen: 'AnnouncementDetail', params: { id } });
-        break;
-
-      case 'news':
-        console.log('Opening news:', id);
-        // TODO: Navigate to news detail screen
-        // navigation.navigate('News', { screen: 'NewsDetail', params: { id } });
-        break;
-
-      case 'general':
-        console.log('Opening general notification');
-        // TODO: Navigate to announcements list
-        break;
-
-      default:
-        console.log('Unknown notification type:', type);
+    const target = notificationTarget(data);
+    if (!target) {
+      return;
     }
+    runWhenNavigationReady(() => openSitePath(navigationRef, target));
   } catch (error) {
     console.error('Error handling notification data:', error);
   }

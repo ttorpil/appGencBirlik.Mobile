@@ -1,135 +1,144 @@
-import React, { useEffect, useState } from 'react';
-import {
-    View,
-    ScrollView,
-    Text,
-    ActivityIndicator,
-    Alert,
-    Image,
-    StyleSheet,
-} from 'react-native';
+import React, { useLayoutEffect } from 'react';
+import { View, ScrollView, Text, Image, StyleSheet, Pressable, Share } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { api } from '../services/api';
+import { api, unwrap } from '../services/api';
+import { useApi } from '../hooks/useApi';
 import { formatDate } from '../utils/dateFormatter';
-import { Article } from '../types';
+import { HtmlContent } from '../components/HtmlContent';
+import { LoadingView, ErrorView } from '../components/StateViews';
+import { ShareIcon } from '../components/Icons';
+import { articleWebUrl } from '../navigation/links';
+import { Article, ContentType } from '../types';
+import { colors, spacing, typography } from '../theme';
 
-type DetailScreenProps = NativeStackScreenProps<any, 'NewsDetail' | 'AnnouncementDetail'>;
+type Props = NativeStackScreenProps<any, 'NewsDetail' | 'AnnouncementDetail'>;
 
-const DetailScreen: React.FC<DetailScreenProps> = ({ route }) => {
-    const slug = (route?.params as any)?.slug || '';
-    const [article, setArticle] = useState<Article | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+const ShareButton = ({ title, url }: { title: string; url: string }) => (
+  <Pressable
+    onPress={() => Share.share({ message: `${title}\n${url}`, url })}
+    hitSlop={10}
+    accessibilityRole="button"
+    accessibilityLabel="Paylaş"
+  >
+    <ShareIcon />
+  </Pressable>
+);
 
-    const cleanHtml = (html: string): string => {
-        if (!html) return '';
-        return html
-            .replace(/<[^>]*>/g, '') // Remove HTML tags
-            .replace(/&nbsp;/g, ' ') // Replace nbsp with space
-            .replace(/&quot;/g, '"') // Replace &quot;
-            .replace(/&apos;/g, "'") // Replace &apos;
-            .replace(/&amp;/g, '&') // Replace &amp;
-            .replace(/&#\d+;/g, '') // Remove numeric entities
-            .replace(/\s+/g, ' ') // Replace multiple spaces with single space
-            .trim();
-    };
+const DetailScreen: React.FC<Props> = ({ route, navigation }) => {
+  const slug: string = (route.params as any)?.slug || '';
+  const fallbackType =
+    route.name === 'AnnouncementDetail' ? ContentType.Announcement : ContentType.News;
 
-    useEffect(() => {
-        const fetchArticleDetails = async () => {
-            if (!slug) {
-                setError('Slug gerekli');
-                setLoading(false);
-                return;
-            }
-            try {
-                setLoading(true);
-                setError(null);
-                const response = await api.getArticleDetails(slug);
-                setArticle(response.data.data);
-            } catch (err: any) {
-                setError(err.message || 'Makaleler yüklenirken hata oluştu');
-                Alert.alert('Hata', 'Makale detayları yüklenemedi');
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchArticleDetails();
-    }, [slug]);
-
-    if (loading) {
-        return (
-            <View style={styles.container}>
-                <ActivityIndicator size="large" color="#0066cc" />
-            </View>
-        );
+  const { data: article, loading, error, reload } = useApi<Article>(async () => {
+    if (!slug) {
+      throw new Error('slug yok');
     }
+    return unwrap<Article>(await api.getArticleDetails(slug));
+  }, [slug]);
 
-    if (error || !article) {
-        return (
-            <View style={styles.container}>
-                <Text style={styles.errorText}>
-                    {error || 'Makale bulunamadı'}
-                </Text>
-            </View>
-        );
+  useLayoutEffect(() => {
+    if (!article) {
+      return;
     }
+    const url = articleWebUrl(article.slug || slug, article.contentType ?? fallbackType);
+    navigation.setOptions({
+      // eslint-disable-next-line react/no-unstable-nested-components
+      headerRight: () => <ShareButton title={article.title} url={url} />,
+    });
+  }, [article, navigation, slug, fallbackType]);
 
-    return (
-        <ScrollView style={styles.container}>
-            {article.imageUrl && (
-                <Image
-                    source={{ uri: article.imageUrl }}
-                    style={styles.image}
-                    resizeMode="cover"
-                />
-            )}
+  if (loading && !article) {
+    return <LoadingView />;
+  }
+  if (error || !article) {
+    return <ErrorView message={error || 'İçerik bulunamadı'} onRetry={reload} />;
+  }
 
-            <View style={styles.content}>
-                <Text style={styles.title}>{article.title}</Text>
+  const isAnnouncement = (article.contentType ?? fallbackType) === ContentType.Announcement;
 
-                <Text style={styles.date}>
-                    {formatDate(article.startDate || article.publishDate)}
-                </Text>
-
-                <Text style={styles.contentText}>{cleanHtml(article.content)}</Text>
-            </View>
-        </ScrollView>
-    );
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {article.imageUrl ? (
+        <Image
+          source={{ uri: article.imageUrl }}
+          style={isAnnouncement ? styles.posterImage : styles.coverImage}
+          resizeMode={isAnnouncement ? 'contain' : 'cover'}
+        />
+      ) : null}
+      <View style={styles.body}>
+        <View style={styles.metaRow}>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{isAnnouncement ? 'DUYURU' : 'HABER'}</Text>
+          </View>
+          <Text style={typography.date}>
+            {formatDate(article.startDate || article.publishDate || article.createdDate)}
+          </Text>
+        </View>
+        <Text style={styles.title}>{article.title}</Text>
+        <View style={styles.underline} />
+        {article.content ? (
+          <HtmlContent html={article.content} />
+        ) : article.summary ? (
+          <Text style={typography.body}>{article.summary}</Text>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#fff',
-    },
-    image: {
-        width: '100%',
-        height: 250,
-    },
-    content: {
-        padding: 16,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        marginBottom: 8,
-        color: '#333',
-    },
-    date: {
-        fontSize: 14,
-        color: '#999',
-        marginBottom: 16,
-    },
-    contentText: {
-        fontSize: 16,
-        lineHeight: 24,
-        color: '#333',
-    },
-    errorText: {
-        fontSize: 16,
-        color: '#d9534f',
-        textAlign: 'center',
-    },
+  container: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  content: {
+    paddingBottom: spacing.xxl,
+  },
+  coverImage: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: colors.border,
+  },
+  posterImage: {
+    width: '100%',
+    aspectRatio: 4 / 5,
+    backgroundColor: colors.navyTint,
+  },
+  body: {
+    padding: spacing.lg,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  badge: {
+    backgroundColor: colors.gold,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginRight: spacing.sm,
+  },
+  badgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.navy,
+    letterSpacing: 0.5,
+  },
+  title: {
+    marginTop: spacing.md,
+    fontSize: 22,
+    lineHeight: 29,
+    fontWeight: '800',
+    color: colors.navy,
+  },
+  underline: {
+    marginTop: spacing.md,
+    marginBottom: spacing.lg,
+    width: 48,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.gold,
+  },
 });
 
 export default DetailScreen;

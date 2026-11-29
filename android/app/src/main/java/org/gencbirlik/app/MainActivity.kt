@@ -1,4 +1,4 @@
-package com.gencbirlik_app
+package org.gencbirlik.app
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

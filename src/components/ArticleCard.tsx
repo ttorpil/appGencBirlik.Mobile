@@ -1,83 +1,164 @@
 import React from 'react';
-import {
-    View,
-    Text,
-    Image,
-    StyleSheet,
-    TouchableOpacity,
-    Dimensions,
-} from 'react-native';
+import { View, Text, Image, StyleSheet, Pressable, StyleProp, ViewStyle } from 'react-native';
 import { formatDate } from '../utils/dateFormatter';
 import { Article } from '../types';
+import { colors, radius, shadow, spacing, typography } from '../theme';
+import { ChevronRightIcon } from './Icons';
+
+type Variant = 'news' | 'poster' | 'compact';
 
 interface ArticleCardProps {
-    article: Article;
-    onPress?: (article: Article) => void;
+  article: Article;
+  onPress?: (article: Article) => void;
+  /**
+   * news:    yatay görselli tam kart (haberler)
+   * poster:  dikey afiş görselli kart (duyurular)
+   * compact: solda küçük görsel, sağda başlık (anasayfa listeleri)
+   */
+  variant?: Variant;
+  style?: StyleProp<ViewStyle>;
 }
 
-const { width } = Dimensions.get('window');
+/** Özet metinlerindeki t.co gibi çıplak linkleri ve fazla boşlukları temizler. */
+const cleanSummary = (text?: string | null) =>
+  (text || '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-export const ArticleCard: React.FC<ArticleCardProps> = ({ article, onPress }) => {
+export const ArticleCard: React.FC<ArticleCardProps> = ({
+  article,
+  onPress,
+  variant = 'news',
+  style,
+}) => {
+  const date = formatDate(article.startDate || article.publishDate || article.createdDate);
+  const summary = cleanSummary(article.summary);
+
+  if (variant === 'compact') {
     return (
-        <TouchableOpacity
-            style={styles.container}
-            activeOpacity={0.8}
-            onPress={() => onPress?.(article)}
-        >
-            {article.imageUrl && (
-                <Image
-                    source={{ uri: article.imageUrl }}
-                    style={styles.image}
-                />
-            )}
-            <View style={styles.content}>
-                <Text style={styles.title} numberOfLines={2}>
-                    {article.title}
-                </Text>
-                <Text style={styles.summary} numberOfLines={2}>
-                    {article.summary || article.content}
-                </Text>
-                <Text style={styles.date}>{formatDate(article.startDate || article.publishDate)}</Text>
-            </View>
-        </TouchableOpacity>
+      <Pressable
+        onPress={() => onPress?.(article)}
+        style={({ pressed }) => [styles.card, styles.compact, pressed && styles.pressed, style]}
+        accessibilityRole="button"
+        accessibilityLabel={article.title}
+      >
+        {article.imageUrl ? (
+          <Image source={{ uri: article.imageUrl }} style={styles.compactImage} />
+        ) : (
+          <View style={[styles.compactImage, styles.placeholder]} />
+        )}
+        <View style={styles.compactBody}>
+          <Text style={typography.date}>{date}</Text>
+          <Text style={[typography.cardTitle, styles.compactTitle]} numberOfLines={3}>
+            {article.title}
+          </Text>
+        </View>
+      </Pressable>
     );
+  }
+
+  const isPoster = variant === 'poster';
+
+  return (
+    <Pressable
+      onPress={() => onPress?.(article)}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed, style]}
+      accessibilityRole="button"
+      accessibilityLabel={article.title}
+    >
+      {article.imageUrl ? (
+        <Image
+          source={{ uri: article.imageUrl }}
+          style={isPoster ? styles.posterImage : styles.newsImage}
+        />
+      ) : (
+        <View style={[isPoster ? styles.posterImage : styles.newsImage, styles.placeholder]} />
+      )}
+      <View style={styles.body}>
+        <Text style={typography.date}>{date}</Text>
+        <Text style={[typography.cardTitle, styles.title]} numberOfLines={isPoster ? 3 : 2}>
+          {article.title}
+        </Text>
+        {!isPoster && summary ? (
+          <Text style={styles.summary} numberOfLines={2}>
+            {summary}
+          </Text>
+        ) : null}
+        <View style={styles.readMore}>
+          <Text style={styles.readMoreText}>Devamını Oku</Text>
+          <ChevronRightIcon size={14} />
+        </View>
+      </View>
+    </Pressable>
+  );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        backgroundColor: '#fff',
-        borderRadius: 8,
-        marginHorizontal: 12,
-        marginBottom: 12,
-        overflow: 'hidden',
-        elevation: 3,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 3,
-    },
-    image: {
-        width: '100%',
-        height: 150,
-        backgroundColor: '#f0f0f0',
-    },
-    content: {
-        padding: 12,
-    },
-    title: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: '#333',
-        marginBottom: 6,
-    },
-    summary: {
-        fontSize: 12,
-        color: '#666',
-        marginBottom: 8,
-        lineHeight: 18,
-    },
-    date: {
-        fontSize: 11,
-        color: '#999',
-    },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
+    ...shadow.card,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  placeholder: {
+    backgroundColor: colors.navyTint,
+  },
+  newsImage: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: colors.border,
+  },
+  posterImage: {
+    width: '100%',
+    aspectRatio: 4 / 5,
+    backgroundColor: colors.border,
+  },
+  body: {
+    padding: spacing.md,
+  },
+  title: {
+    marginTop: spacing.xs,
+  },
+  summary: {
+    marginTop: spacing.xs,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textMuted,
+  },
+  readMore: {
+    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  readMoreText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.navy,
+    marginRight: 2,
+  },
+  compact: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  compactImage: {
+    width: 112,
+    minHeight: 84,
+    backgroundColor: colors.border,
+  },
+  compactBody: {
+    flex: 1,
+    padding: spacing.md,
+    justifyContent: 'center',
+  },
+  compactTitle: {
+    marginTop: 2,
+    fontSize: 14,
+    lineHeight: 19,
+  },
 });

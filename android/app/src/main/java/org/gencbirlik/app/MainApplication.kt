@@ -1,4 +1,4 @@
-package com.gencbirlik_app
+package org.gencbirlik.app
 
 import android.app.Application
 import com.facebook.react.PackageList

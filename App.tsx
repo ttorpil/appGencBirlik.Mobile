@@ -6,254 +6,219 @@
  */
 
 import React, { useEffect } from 'react';
-import { StatusBar, StyleSheet } from 'react-native';
-import {
-  SafeAreaProvider,
-} from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { StatusBar } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { HomeScreen } from './src/screens/HomeScreen';
-import { NewsScreen } from './src/screens/NewsScreen';
-import { AnnouncementsScreen } from './src/screens/AnnouncementsScreen';
-import { ContactScreen } from './src/screens/ContactScreen';
-import DetailScreen from './src/screens/DetailScreen';
-import { notificationService, setupBackgroundMessageHandler } from './src/services/notificationService';
-import { setupNotificationHandlers } from './src/services/notificationHandlers';
 import {
-  HomeIcon,
-  NewsIcon,
-  AnnouncementIcon,
-  ContactIcon,
-} from './src/components/TabIcons';
+  createNativeStackNavigator,
+  NativeStackNavigationOptions,
+} from '@react-navigation/native-stack';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { NewsScreen, AnnouncementsScreen } from './src/screens/ArticleListScreen';
+import { BranchesScreen } from './src/screens/BranchesScreen';
+import { CorporateScreen } from './src/screens/CorporateScreen';
+import { StaticPageScreen } from './src/screens/StaticPageScreen';
+import { DepartmentScreen } from './src/screens/DepartmentScreen';
+import DetailScreen from './src/screens/DetailScreen';
+import { notificationService } from './src/services/notificationService';
+import { setupNotificationHandlers } from './src/services/notificationHandlers';
+import { navigationRef, flushPendingNavigation } from './src/navigation/navigationRef';
+import { HomeIcon, NewsIcon, AnnouncementIcon } from './src/components/TabIcons';
+import { BuildingIcon, MapPinIcon } from './src/components/Icons';
 import { Logo } from './src/components/Logo';
-import messaging from '@react-native-firebase/messaging';
+import { colors } from './src/theme';
 
 const Tab = createBottomTabNavigator();
+const HomeStack = createNativeStackNavigator();
 const NewsStack = createNativeStackNavigator();
 const AnnouncementsStack = createNativeStackNavigator();
+const BranchesStack = createNativeStackNavigator();
+const CorporateStack = createNativeStackNavigator();
+
+const navTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: colors.navy,
+    background: colors.background,
+    card: colors.navy,
+    text: colors.textOnNavy,
+  },
+};
+
+const stackOptions: NativeStackNavigationOptions = {
+  headerStyle: { backgroundColor: colors.navy },
+  headerTintColor: colors.textOnNavy,
+  headerTitleAlign: 'center',
+  headerTitleStyle: { fontWeight: '700', fontSize: 17 },
+  headerShadowVisible: false,
+  headerBackTitleVisible: false,
+  contentStyle: { backgroundColor: colors.background },
+};
+
+const LogoTitle = () => <Logo variant="light" height={30} />;
+
+function HomeStackScreen() {
+  return (
+    <HomeStack.Navigator screenOptions={stackOptions}>
+      <HomeStack.Screen
+        name="HomeMain"
+        component={HomeScreen}
+        options={{ headerTitle: LogoTitle }}
+      />
+    </HomeStack.Navigator>
+  );
+}
 
 function NewsStackScreen() {
   return (
-    <NewsStack.Navigator
-      screenOptions={{
-        headerStyle: {
-          backgroundColor: '#0066cc',
-        },
-        headerTintColor: '#fff',
-        headerTitleStyle: {
-          fontWeight: '600',
-          fontSize: 18,
-        },
-      }}
-    >
-      <NewsStack.Screen
-        name="NewsList"
-        component={NewsScreen}
-        options={{ title: 'Haberler' }}
-      />
-      <NewsStack.Screen
-        name="NewsDetail"
-        component={DetailScreen}
-        options={{ title: 'Haber Detayı' }}
-      />
+    <NewsStack.Navigator screenOptions={stackOptions}>
+      <NewsStack.Screen name="NewsList" component={NewsScreen} options={{ headerTitle: LogoTitle }} />
+      <NewsStack.Screen name="NewsDetail" component={DetailScreen} options={{ title: 'Haber' }} />
     </NewsStack.Navigator>
   );
 }
 
 function AnnouncementsStackScreen() {
   return (
-    <AnnouncementsStack.Navigator
-      screenOptions={{
-        headerStyle: {
-          backgroundColor: '#0066cc',
-        },
-        headerTintColor: '#fff',
-        headerTitleStyle: {
-          fontWeight: '600',
-          fontSize: 18,
-        },
-      }}
-    >
+    <AnnouncementsStack.Navigator screenOptions={stackOptions}>
       <AnnouncementsStack.Screen
         name="AnnouncementsList"
         component={AnnouncementsScreen}
-        options={{ title: 'Duyurular' }}
+        options={{ headerTitle: LogoTitle }}
       />
       <AnnouncementsStack.Screen
         name="AnnouncementDetail"
         component={DetailScreen}
-        options={{ title: 'Duyuru Detayı' }}
+        options={{ title: 'Duyuru' }}
       />
     </AnnouncementsStack.Navigator>
   );
 }
 
+function BranchesStackScreen() {
+  return (
+    <BranchesStack.Navigator screenOptions={stackOptions}>
+      <BranchesStack.Screen
+        name="BranchesList"
+        component={BranchesScreen}
+        options={{ headerTitle: LogoTitle }}
+      />
+    </BranchesStack.Navigator>
+  );
+}
+
+function CorporateStackScreen() {
+  return (
+    <CorporateStack.Navigator screenOptions={stackOptions}>
+      <CorporateStack.Screen
+        name="CorporateMain"
+        component={CorporateScreen}
+        options={{ headerTitle: LogoTitle }}
+      />
+      <CorporateStack.Screen
+        name="Department"
+        component={DepartmentScreen}
+        options={({ route }) => ({ title: (route.params as any)?.title || '' })}
+      />
+      <CorporateStack.Screen
+        name="StaticPage"
+        component={StaticPageScreen}
+        options={({ route }) => ({ title: (route.params as any)?.title || '' })}
+      />
+    </CorporateStack.Navigator>
+  );
+}
+
+type TabIconProps = { color: string; size: number };
+const tabIcons = {
+  Home: ({ color }: TabIconProps) => <HomeIcon color={color} />,
+  News: ({ color }: TabIconProps) => <NewsIcon color={color} />,
+  Announcements: ({ color }: TabIconProps) => <AnnouncementIcon color={color} />,
+  Branches: ({ color }: TabIconProps) => <MapPinIcon color={color} />,
+  Corporate: ({ color }: TabIconProps) => <BuildingIcon color={color} />,
+};
+
 function App() {
   useEffect(() => {
-    const initializeApp = async () => {
+    const initializeNotifications = async () => {
       try {
-        // =====================================
-        // 1. PERMISSION REQUEST
-        // =====================================
-        console.log('Requesting notification permission...');
+        // 1. İzin
         const permissionGranted = await notificationService.requestNotificationPermission();
         console.log('Permission result:', permissionGranted);
 
-        // =====================================
-        // 2. BACKGROUND MESSAGE HANDLER
-        // =====================================
-        setupBackgroundMessageHandler();
-
-        // =====================================
-        // 3. NOTIFICATION HANDLERS (UI)
-        // =====================================
+        // 2. Ön plan / bildirimden açılma handler'ları
+        //    (arka plan handler'ı index.js'te kayıtlı)
         setupNotificationHandlers();
 
-        // =====================================
-        // 4. TOKEN REFRESH LISTENER
-        // =====================================
+        // 3. Token yenileme dinleyicisi
         notificationService.setupTokenRefreshListener();
 
-        // =====================================
-        // 5. REGISTER TOKEN WITH SERVER
-        // =====================================
-        console.log('Registering notification token...');
+        // 4. Token'ı sunucuya kaydet
         const registered = await notificationService.registerToken(permissionGranted);
-
-        if (registered) {
-          console.log('Successfully registered for announcements');
-        } else {
-          console.log('Failed to register, will retry on next app start');
-        }
+        console.log(
+          registered
+            ? 'Successfully registered for announcements'
+            : 'Failed to register, will retry on next app start',
+        );
       } catch (error) {
         console.error('Error initializing app notifications:', error);
       }
     };
 
-    initializeApp();
-
-    // =====================================
-    // FOREGROUND MESSAGE HANDLER
-    // =====================================
-    const unsubscribeOnMessage = messaging().onMessage(async (remoteMessage) => {
-      console.log('Foreground message received:', remoteMessage);
-    });
-
-    // =====================================
-    // INITIAL NOTIFICATION (App closed)
-    // =====================================
-    messaging()
-      .getInitialNotification()
-      .then((remoteMessage) => {
-        if (remoteMessage) {
-          console.log('App started from notification:', remoteMessage);
-        }
-      })
-      .catch((error) => {
-        console.error('Error getting initial notification:', error);
-      });
-
-    // =====================================
-    // NOTIFICATION OPENED APP (Background)
-    // =====================================
-    const unsubscribeOnNotificationOpenedApp = messaging().onNotificationOpenedApp(
-      (remoteMessage) => {
-        if (remoteMessage) {
-          console.log('Notification opened app:', remoteMessage);
-        }
-      },
-    );
-
-    // Cleanup
-    return () => {
-      unsubscribeOnMessage();
-      unsubscribeOnNotificationOpenedApp();
-    };
+    initializeNotifications();
   }, []);
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-      <NavigationContainer>
+      <StatusBar barStyle="light-content" backgroundColor={colors.navy} />
+      <NavigationContainer
+        ref={navigationRef}
+        theme={navTheme}
+        onReady={flushPendingNavigation}
+      >
         <Tab.Navigator
-          screenOptions={({ route }) => ({
-            headerShown: true,
-            headerStyle: {
-              backgroundColor: '#0066cc',
-              elevation: 4,
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.1,
-              shadowRadius: 3,
-            },
-            headerTintColor: '#fff',
-            headerTitleAlign: 'center',
-            headerTitle: () => <Logo />,
+          screenOptions={{
+            headerShown: false,
             tabBarStyle: {
-              backgroundColor: '#fff',
-              borderTopColor: '#ddd',
-              borderTopWidth: 1,
-              paddingBottom: 4,
-              paddingTop: 4,
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
             },
-            tabBarActiveTintColor: '#0066cc',
-            tabBarInactiveTintColor: '#999',
-            tabBarLabelStyle: {
-              fontSize: 11,
-              fontWeight: '500',
-              marginTop: -2,
-            },
-          })}
+            tabBarActiveTintColor: colors.navy,
+            tabBarInactiveTintColor: '#9AA0AE',
+            tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+          }}
         >
           <Tab.Screen
             name="Home"
-            component={HomeScreen}
-            options={{
-              title: 'Anasayfa',
-              tabBarLabel: 'Anasayfa',
-              tabBarIcon: ({ color }) => <HomeIcon color={color} />,
-            }}
+            component={HomeStackScreen}
+            options={{ tabBarLabel: 'Anasayfa', tabBarIcon: tabIcons.Home }}
           />
           <Tab.Screen
             name="News"
             component={NewsStackScreen}
-            options={{
-              title: 'Haberler',
-              tabBarLabel: 'Haberler',
-              tabBarIcon: ({ color }) => <NewsIcon color={color} />,
-              headerShown: false,
-            }}
+            options={{ tabBarLabel: 'Haberler', tabBarIcon: tabIcons.News }}
           />
           <Tab.Screen
             name="Announcements"
             component={AnnouncementsStackScreen}
-            options={{
-              title: 'Duyurular',
-              tabBarLabel: 'Duyurular',
-              tabBarIcon: ({ color }) => <AnnouncementIcon color={color} />,
-              headerShown: false,
-            }}
+            options={{ tabBarLabel: 'Duyurular', tabBarIcon: tabIcons.Announcements }}
           />
           <Tab.Screen
-            name="Contact"
-            component={ContactScreen}
-            options={{
-              title: 'İletişim',
-              tabBarLabel: 'İletişim',
-              tabBarIcon: ({ color }) => <ContactIcon color={color} />,
-            }}
+            name="Branches"
+            component={BranchesStackScreen}
+            options={{ tabBarLabel: 'Şubeler', tabBarIcon: tabIcons.Branches }}
+          />
+          <Tab.Screen
+            name="Corporate"
+            component={CorporateStackScreen}
+            options={{ tabBarLabel: 'Kurumsal', tabBarIcon: tabIcons.Corporate }}
           />
         </Tab.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
 
 export default App;

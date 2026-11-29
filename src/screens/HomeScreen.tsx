@@ -1,193 +1,162 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
-    View,
-    ScrollView,
-    StyleSheet,
-    Text,
-    ActivityIndicator,
-    RefreshControl,
+  View,
+  ScrollView,
+  StyleSheet,
+  RefreshControl,
+  useWindowDimensions,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { api } from '../services/api';
+import { api, unwrap } from '../services/api';
+import { useApi } from '../hooks/useApi';
 import { SliderBanner } from '../components/SliderBanner';
 import { ArticleCard } from '../components/ArticleCard';
-import { Banner, Article } from '../types';
+import { SectionHeader } from '../components/SectionHeader';
+import { SiteFooter } from '../components/SiteFooter';
+import { LoadingView, ErrorView } from '../components/StateViews';
+import { BranchMap } from '../components/BranchMap';
+import { openArticleCard, openSitePath } from '../navigation/links';
+import { Article, Banner, Branch, PaginatedResponse } from '../types';
+import { colors, spacing } from '../theme';
 
-type HomeScreenNavigationProp = any; // Use any to allow bottom tab navigation
+interface HomeData {
+  banners: Banner[];
+  news: Article[];
+  announcements: Article[];
+  branches: Branch[];
+}
+
+const settled = <T,>(r: PromiseSettledResult<T>, fallback: T): T =>
+  r.status === 'fulfilled' ? r.value : fallback;
+
+const loadHome = async (): Promise<HomeData> => {
+  const [banners, news, announcements, branches] = await Promise.allSettled([
+    api.getBanners().then(r => unwrap<Banner[]>(r)),
+    api.getNews(1, 4).then(r => unwrap<PaginatedResponse<Article>>(r).items),
+    api.getAnnouncements(1, 6).then(r => unwrap<PaginatedResponse<Article>>(r).items),
+    api.getBranches().then(r => unwrap<Branch[]>(r)),
+  ]);
+  // Haberler de duyurular da gelmediyse bağlantı sorunu var demektir
+  if (news.status === 'rejected' && announcements.status === 'rejected') {
+    throw news.reason;
+  }
+  return {
+    banners: [...settled(banners, [])].sort((a, b) => a.displayOrder - b.displayOrder),
+    news: settled(news, []),
+    announcements: settled(announcements, []),
+    branches: settled(branches, []),
+  };
+};
 
 export const HomeScreen = () => {
-    const navigation = useNavigation<HomeScreenNavigationProp>();
-    const [banners, setBanners] = useState<Banner[]>([]);
-    const [pinnedAnnouncements, setPinnedAnnouncements] = useState<Article[]>([]);
-    const [recentNews, setRecentNews] = useState<Article[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+  const navigation = useNavigation<any>();
+  const { width } = useWindowDimensions();
+  const { data, loading, refreshing, error, reload, refresh } = useApi(loadHome);
 
-    const loadData = async () => {
-        try {
-            setError(null);
-            const [bannersRes, pinnedRes, newsRes] = await Promise.all([
-                api.getBanners(),
-                api.getPinnedAnnouncements(),
-                api.getNews(1, 6),
-            ]);
+  if (loading && !data) {
+    return <LoadingView />;
+  }
+  if (error && !data) {
+    return <ErrorView message={error} onRetry={reload} />;
+  }
 
-            // Handle banner response
-            if (bannersRes.data?.data) {
-                setBanners(Array.isArray(bannersRes.data.data) ? bannersRes.data.data : []);
-            }
+  const { banners = [], news = [], announcements = [], branches = [] } = data || {};
+  const [featured, ...otherNews] = news;
+  const posterWidth = Math.min(220, width * 0.58);
+  const onArticle = (a: Article) => openArticleCard(navigation, a);
 
-            // Handle pinned announcements
-            if (pinnedRes.data?.data) {
-                const pinnedData = Array.isArray(pinnedRes.data.data)
-                    ? pinnedRes.data.data
-                    : pinnedRes.data.data.items || [];
-                setPinnedAnnouncements(pinnedData);
-            }
+  return (
+    <ScrollView
+      style={styles.container}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[colors.navy]} />
+      }
+    >
+      <SliderBanner banners={banners} onBannerPress={b => openSitePath(navigation, b.targetUrl)} />
 
-            // Handle news
-            if (newsRes.data?.data) {
-                const newsData = newsRes.data.data.items || [];
-                setRecentNews(newsData);
-            }
-        } catch (err) {
-            console.error('Error loading data:', err);
-            setError('Veri yüklenirken hata oluştu');
-        } finally {
-            setLoading(false);
-            setRefreshing(false);
-        }
-    };
+      {/* Şubeler: Türkiye haritası */}
+      {branches.length > 0 && (
+        <>
+          <SectionHeader centered title="Türkiye Genelinde Yanınızdayız" />
+          <BranchMap branches={branches} onSeeAll={() => navigation.navigate('Branches')} />
+        </>
+      )}
 
-    useEffect(() => {
-        loadData();
-    }, []);
+      {/* Son Haberler */}
+      {featured && (
+        <>
+          <SectionHeader
+            title="Son Haberler"
+            actionLabel="Tüm Haberler"
+            onActionPress={() => navigation.navigate('News')}
+          />
+          <View style={styles.list}>
+            <ArticleCard article={featured} onPress={onArticle} />
+            {otherNews.map(item => (
+              <ArticleCard
+                key={String(item.id)}
+                article={item}
+                variant="compact"
+                onPress={onArticle}
+                style={styles.listGap}
+              />
+            ))}
+          </View>
+        </>
+      )}
 
-    const onRefresh = async () => {
-        setRefreshing(true);
-        await loadData();
-    };
+      {/* Son Duyurular */}
+      {announcements.length > 0 && (
+        <>
+          <SectionHeader
+            title="Son Duyurular"
+            actionLabel="Tüm Duyurular"
+            onActionPress={() => navigation.navigate('Announcements')}
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.posterRow}
+            snapToInterval={posterWidth + spacing.md}
+            decelerationRate="fast"
+          >
+            {announcements.map(item => (
+              <ArticleCard
+                key={String(item.id)}
+                article={item}
+                variant="poster"
+                onPress={onArticle}
+                style={[styles.poster, { width: posterWidth }]}
+              />
+            ))}
+          </ScrollView>
+        </>
+      )}
 
-    const handleAnnouncementPress = (article: Article) => {
-        const slug = (article as any).slug || article.title.toLowerCase().replace(/\s+/g, '-');
-        // Navigate to Announcements tab via bottom navigator
-        (navigation as any).navigate('Announcements', {
-            screen: 'AnnouncementDetail',
-            params: { slug },
-        });
-    };
-
-    const handleNewsPress = (article: Article) => {
-        const slug = (article as any).slug || article.title.toLowerCase().replace(/\s+/g, '-');
-        // Navigate to News tab via bottom navigator
-        (navigation as any).navigate('News', {
-            screen: 'NewsDetail',
-            params: { slug },
-        });
-    };
-
-    if (loading) {
-        return (
-            <View style={styles.centerContainer}>
-                <ActivityIndicator size="large" color="#0066cc" />
-            </View>
-        );
-    }
-
-    return (
-        <ScrollView
-            style={styles.container}
-            refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-            }
-        >
-            {error && (
-                <View style={styles.errorContainer}>
-                    <Text style={styles.errorText}>{error}</Text>
-                </View>
-            )}
-
-            {/* Banners */}
-            {banners.length > 0 && <SliderBanner banners={banners} />}
-
-            {/* Recent News */}
-            {recentNews.length > 0 && (
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Son Haberler</Text>
-                    {recentNews.map(news => (
-                        <ArticleCard
-                            key={news.id}
-                            article={news}
-                            onPress={handleNewsPress}
-                        />
-                    ))}
-                </View>
-            )}
-
-            {/* Pinned Announcements */}
-            {pinnedAnnouncements.length > 0 && (
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Önemli Duyurular</Text>
-                    {pinnedAnnouncements.map(announcement => (
-                        <ArticleCard
-                            key={announcement.id}
-                            article={announcement}
-                            onPress={handleAnnouncementPress}
-                        />
-                    ))}
-                </View>
-            )}
-
-            {recentNews.length === 0 && !error && (
-                <View style={styles.emptyContainer}>
-                    <Text style={styles.emptyText}>Haber bulunamadı</Text>
-                </View>
-            )}
-        </ScrollView>
-    );
+      <SiteFooter />
+    </ScrollView>
+  );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#f5f5f5',
-    },
-    centerContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#f5f5f5',
-    },
-    section: {
-        marginVertical: 8,
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: '#333',
-        marginLeft: 16,
-        marginTop: 12,
-        marginBottom: 8,
-    },
-    errorContainer: {
-        backgroundColor: '#fee',
-        padding: 12,
-        margin: 12,
-        borderRadius: 6,
-        borderLeftWidth: 4,
-        borderLeftColor: '#c33',
-    },
-    errorText: {
-        color: '#c33',
-        fontSize: 14,
-    },
-    emptyContainer: {
-        padding: 32,
-        alignItems: 'center',
-    },
-    emptyText: {
-        fontSize: 14,
-        color: '#999',
-    },
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  list: {
+    paddingHorizontal: spacing.lg,
+  },
+  listGap: {
+    marginTop: spacing.md,
+  },
+  posterRow: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  poster: {
+    marginRight: spacing.md,
+  },
 });

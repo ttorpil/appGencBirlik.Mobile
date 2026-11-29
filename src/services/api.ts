@@ -39,6 +39,18 @@ export const api = {
   getArticleDetails: (slug: string) =>
     apiClient.get(`/corporatecontents/slug/${slug}`),
 
+  // Şubeler
+  getBranches: () => apiClient.get('/branches'),
+
+  // Birimler ve üyeleri (ör. "yonetim-kurulu")
+  getDepartment: (slug: string) => apiClient.get(`/Departments/${slug}`),
+
+  // Statik sayfalar (hakkimizda, komisyonlar, ...)
+  getStaticPage: (slug: string) => apiClient.get(`/staticpages/slug/${slug}`),
+
+  // Site ayarları (PhoneNumber, Email, Address, SocialMediaTwitter, ...)
+  getSetting: (key: string) => apiClient.get(`/ApplicationSettings/${key}`),
+
   // Bildirim Endpoints
   registerNotificationToken: (
     deviceToken: string,
@@ -57,6 +69,17 @@ export const api = {
     apiClient.delete('/notifications/unregister-token', {
       params: { deviceToken },
     }),
+};
+
+/**
+ * `ApiResponse<T>` zarfını açar; `success: false` ise hata fırlatır.
+ */
+export const unwrap = <T>(response: { data?: { success?: boolean; data?: T; message?: string | null } }): T => {
+  const body = response?.data;
+  if (!body || body.success === false || body.data === undefined || body.data === null) {
+    throw new Error(body?.message || 'Beklenmeyen API yanıtı');
+  }
+  return body.data;
 };
 
 export default apiClient;
