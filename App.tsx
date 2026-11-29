@@ -155,7 +155,10 @@ function App() {
         // 3. Token yenileme dinleyicisi
         notificationService.setupTokenRefreshListener();
 
-        // 4. Token'ı sunucuya kaydet
+        // 4. Toplu bildirim topic'i (backend kaydından bağımsız, her açılışta)
+        notificationService.subscribeToTopics();
+
+        // 5. Token'ı sunucuya kaydet
         const registered = await notificationService.registerToken(permissionGranted);
         console.log(
           registered

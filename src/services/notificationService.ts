@@ -3,6 +3,9 @@ import messaging from '@react-native-firebase/messaging';
 import { api } from './api';
 import { storageService, storageKeys } from './storageService';
 
+/** Paneldeki "Toplu Bildirim" bu topic'e gönderir. */
+export const NOTIFICATION_TOPIC = 'news';
+
 /**
  * Notification Service
  * Manages FCM token registration for anonymous users
@@ -110,7 +113,7 @@ export const notificationService = {
           deviceToken,
           deviceId,
           Platform.OS,
-          'news',
+          NOTIFICATION_TOPIC,
         );
 
         if (response && (response.status === 200 || response.status === 201)) {
@@ -141,6 +144,22 @@ export const notificationService = {
       }
     } catch (error) {
       console.error('Error registering device token:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Panelden gelen toplu bildirimler için FCM topic aboneliği.
+   * Backend kaydından bağımsızdır ve her açılışta çağrılır (idempotent);
+   * token yenilense de abonelik böylece tazelenir.
+   */
+  async subscribeToTopics(): Promise<boolean> {
+    try {
+      await messaging().subscribeToTopic(NOTIFICATION_TOPIC);
+      console.log(`Subscribed to topic: ${NOTIFICATION_TOPIC}`);
+      return true;
+    } catch (error) {
+      console.error('Error subscribing to topic:', error);
       return false;
     }
   },

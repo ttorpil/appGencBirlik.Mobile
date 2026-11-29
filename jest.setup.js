@@ -17,6 +17,8 @@ jest.mock('@react-native-firebase/messaging', () => {
     getInitialNotification: jest.fn(() => Promise.resolve(null)),
     getToken: jest.fn(() => Promise.resolve('test-token')),
     deleteToken: jest.fn(() => Promise.resolve()),
+    subscribeToTopic: jest.fn(() => Promise.resolve()),
+    unsubscribeFromTopic: jest.fn(() => Promise.resolve()),
     requestPermission: jest.fn(() => Promise.resolve(1)),
     setBackgroundMessageHandler: jest.fn(),
   };
