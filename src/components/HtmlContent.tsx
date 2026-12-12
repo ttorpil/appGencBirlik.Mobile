@@ -4,11 +4,12 @@
  * blockquote, img, iframe (link olarak). Diğer etiketler içerikleriyle
  * birlikte düz metin olarak gösterilir.
  */
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   View,
   Text,
   Image,
+  Pressable,
   StyleSheet,
   Linking,
   TextStyle,
@@ -161,7 +162,11 @@ const renderInline = (nodes: HtmlNode[], keyPrefix: string): React.ReactNode[] =
     }
   });
 
+/** Gövdedeki bir görsele dokunulduğunda çağrılır (ör. tam ekran görüntüleyici). */
+const ImagePressContext = createContext<((uri: string) => void) | undefined>(undefined);
+
 const AutoImage = ({ uri }: { uri: string }) => {
+  const onImagePress = useContext(ImagePressContext);
   const { width: screenWidth } = useWindowDimensions();
   const [ratio, setRatio] = useState(16 / 9);
   useEffect(() => {
@@ -179,12 +184,24 @@ const AutoImage = ({ uri }: { uri: string }) => {
       cancelled = true;
     };
   }, [uri]);
-  return (
+  const image = (
     <Image
       source={{ uri }}
       style={[styles.image, { maxWidth: screenWidth, aspectRatio: ratio }]}
       resizeMode="contain"
     />
+  );
+  if (!onImagePress) {
+    return image;
+  }
+  return (
+    <Pressable
+      onPress={() => onImagePress(uri)}
+      accessibilityRole="imagebutton"
+      accessibilityLabel="Görseli büyüt"
+    >
+      {image}
+    </Pressable>
   );
 };
 
@@ -308,9 +325,19 @@ const renderBlocks = (nodes: HtmlNode[], keyPrefix: string): React.ReactNode[] =
   return out;
 };
 
-export const HtmlContent = ({ html }: { html: string }) => {
+export const HtmlContent = ({
+  html,
+  onImagePress,
+}: {
+  html: string;
+  onImagePress?: (uri: string) => void;
+}) => {
   const nodes = React.useMemo(() => parseHtml(html || ''), [html]);
-  return <View>{renderBlocks(nodes, 'h')}</View>;
+  return (
+    <ImagePressContext.Provider value={onImagePress}>
+      <View>{renderBlocks(nodes, 'h')}</View>
+    </ImagePressContext.Provider>
+  );
 };
 
 const styles = StyleSheet.create({

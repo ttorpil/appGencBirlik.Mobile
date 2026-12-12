@@ -1,10 +1,11 @@
-import React, { useLayoutEffect } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { View, ScrollView, Text, Image, StyleSheet, Pressable, Share } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api, unwrap } from '../services/api';
 import { useApi } from '../hooks/useApi';
 import { formatDate } from '../utils/dateFormatter';
 import { HtmlContent } from '../components/HtmlContent';
+import { ImageViewer } from '../components/ImageViewer';
 import { LoadingView, ErrorView } from '../components/StateViews';
 import { ShareIcon } from '../components/Icons';
 import { articleWebUrl } from '../navigation/links';
@@ -28,6 +29,7 @@ const DetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const slug: string = (route.params as any)?.slug || '';
   const fallbackType =
     route.name === 'AnnouncementDetail' ? ContentType.Announcement : ContentType.News;
+  const [viewerUri, setViewerUri] = useState<string | null>(null);
 
   const { data: article, loading, error, reload } = useApi<Article>(async () => {
     if (!slug) {
@@ -59,11 +61,17 @@ const DetailScreen: React.FC<Props> = ({ route, navigation }) => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {article.imageUrl ? (
-        <Image
-          source={{ uri: article.imageUrl }}
-          style={isAnnouncement ? styles.posterImage : styles.coverImage}
-          resizeMode={isAnnouncement ? 'contain' : 'cover'}
-        />
+        <Pressable
+          onPress={() => setViewerUri(article.imageUrl ?? null)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel="Görseli büyüt"
+        >
+          <Image
+            source={{ uri: article.imageUrl }}
+            style={isAnnouncement ? styles.posterImage : styles.coverImage}
+            resizeMode={isAnnouncement ? 'contain' : 'cover'}
+          />
+        </Pressable>
       ) : null}
       <View style={styles.body}>
         <View style={styles.metaRow}>
@@ -77,11 +85,12 @@ const DetailScreen: React.FC<Props> = ({ route, navigation }) => {
         <Text style={styles.title}>{article.title}</Text>
         <View style={styles.underline} />
         {article.content ? (
-          <HtmlContent html={article.content} />
+          <HtmlContent html={article.content} onImagePress={setViewerUri} />
         ) : article.summary ? (
           <Text style={typography.body}>{article.summary}</Text>
         ) : null}
       </View>
+      <ImageViewer uri={viewerUri} onClose={() => setViewerUri(null)} />
     </ScrollView>
   );
 };
