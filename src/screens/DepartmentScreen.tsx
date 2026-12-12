@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, Image, FlatList, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, Image, FlatList, StyleSheet, RefreshControl, Pressable } from 'react-native';
+import { ImageViewer } from '../components/ImageViewer';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api, unwrap } from '../services/api';
 import { useApi } from '../hooks/useApi';
@@ -27,15 +28,25 @@ const splitPosition = (position: string) => {
 
 const Avatar = ({ uri, name, size }: { uri?: string | null; name: string; size: number }) => {
   const [failed, setFailed] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const style = { width: size, height: size, borderRadius: size / 2 };
   if (uri && !failed) {
     return (
-      <Image
-        source={{ uri }}
-        style={[styles.avatar, style]}
-        onError={() => setFailed(true)}
-        accessibilityIgnoresInvertColors
-      />
+      <>
+        <Pressable
+          onPress={() => setZoomed(true)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`${name} fotoğrafını büyüt`}
+        >
+          <Image
+            source={{ uri }}
+            style={[styles.avatar, style]}
+            onError={() => setFailed(true)}
+            accessibilityIgnoresInvertColors
+          />
+        </Pressable>
+        <ImageViewer uri={zoomed ? uri : null} onClose={() => setZoomed(false)} />
+      </>
     );
   }
   return (

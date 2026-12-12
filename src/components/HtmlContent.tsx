@@ -16,6 +16,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { colors, spacing, typography, WEBSITE_URL } from '../theme';
+import { ImageViewer } from './ImageViewer';
 
 // ---------- Ayrıştırma ----------
 
@@ -333,9 +334,14 @@ export const HtmlContent = ({
   onImagePress?: (uri: string) => void;
 }) => {
   const nodes = React.useMemo(() => parseHtml(html || ''), [html]);
+  // Dışarıdan bir işleyici verilmezse görselleri kendi görüntüleyicisinde açar.
+  const [viewerUri, setViewerUri] = useState<string | null>(null);
   return (
-    <ImagePressContext.Provider value={onImagePress}>
+    <ImagePressContext.Provider value={onImagePress ?? setViewerUri}>
       <View>{renderBlocks(nodes, 'h')}</View>
+      {onImagePress ? null : (
+        <ImageViewer uri={viewerUri} onClose={() => setViewerUri(null)} />
+      )}
     </ImagePressContext.Provider>
   );
 };
