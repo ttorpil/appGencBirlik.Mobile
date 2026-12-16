@@ -26,6 +26,12 @@ target 'gencbirlik_app' do
   # Firebase Cloud Messaging
   pod 'Firebase/Messaging'
 
+  # Firebase's Swift pods depend on these ObjC pods; static linkage needs module maps for them.
+  pod 'GoogleUtilities', :modular_headers => true
+  pod 'FirebaseCore', :modular_headers => true
+  pod 'FirebaseCoreInternal', :modular_headers => true
+  pod 'FirebaseInstallations', :modular_headers => true
+
   post_install do |installer|
     react_native_post_install(
       installer,
